@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Serverless Todo App</title>
+  <style>
+    body { font-family: sans-serif; max-width: 720px; margin: 40px auto; padding: 0 16px; }
+    input, button { padding: 8px; margin-right: 8px; }
+    ul { list-style: none; padding: 0; }
+    li { padding: 8px; border-bottom: 1px solid #eee; display: flex; justify-content: space-between; }
+    .error { color: #b00020; }
+    .status { font-size: 0.85em; color: #555; }
+  </style>
+  <script src="config.js"></script>
+</head>
+<body>
+  <h1>Serverless Todo App</h1>
+
+  <div id="auth-area"></div>
+
+  <div id="app" style="display:none">
+    <form id="todo-form">
+      <input id="title" placeholder="Title" required />
+      <input id="description" placeholder="Description" />
+      <button type="submit">Add</button>
+    </form>
+    <p id="error" class="error"></p>
+    <ul id="todos"></ul>
+  </div>
+
+  <script>
+    const cfg = window.APP_CONFIG;
+    const TOKEN_KEY = "todo_id_token";
+
+    function loginUrl() {
+      const params = new URLSearchParams({
+        response_type: "token",
+        client_id: cfg.clientId,
+        redirect_uri: cfg.redirectUri,
+        scope: cfg.scopes,
+      });
+      return `https://${cfg.cognitoDomain}/oauth2/authorize?${params}`;
+    }
+
+    function parseFragment() {
+      const hash = window.location.hash.substring(1);
+      const params = new URLSearchParams(hash);
+      if (params.get("id_token")) {
+        sessionStorage.setItem(TOKEN_KEY, params.get("id_token"));
+        // Clean the fragment from the URL bar
+        history.replaceState(null, "", window.location.pathname);
+        return true;
+      }
+      return false;
+    }
+
+    function getIdToken() {
+      return sessionStorage.getItem(TOKEN_KEY);
+    }
+
+    function logout() {
+      sessionStorage.removeItem(TOKEN_KEY);
+      const params = new URLSearchParams({
+        client_id: cfg.clientId,
+        logout_uri: cfg.redirectUri,
+      });
+      window.location.href = `https://${cfg.cognitoDomain}/logout?${params}`;
+    }
+
+    async function api(method, path, body) {
+      const token = getIdToken();
+      const res = await fetch(`${cfg.apiBaseUrl}${path}`, {
+        method,
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: body ? JSON.stringify(body) : undefined,
+      });
+      if (res.status === 204) return null;
+      const text = await res.text();
+      try {
+        return JSON.parse(text);
+      } catch {
+        return text;
+      }
+    }
+
+    async function loadTodos() {
+      const ul = document.getElementById("todos");
+      const err = document.getElementById("error");
+      ul.innerHTML = "";
+      err.textContent = "";
+      try {
+        const data = await api("GET", "/todos");
+        (data.items || []).forEach((t) => {
+          const li = document.createElement("li");
+          li.innerHTML = `
+            <span><strong>${escapeHtml(t.title)}</strong>
+              <span class="status">[${escapeHtml(t.status)}]</span></span>
+            <span>
+              <button data-id="${t.todoId}" data-action="toggle">Toggle</button>
+              <button data-id="${t.todoId}" data-action="delete">Delete</button>
+            </span>
+          `;
+          ul.appendChild(li);
+        });
+        ul.querySelectorAll("button").forEach((btn) => {
+          btn.addEventListener("click", onTodoAction);
+        });
+      } catch (e) {
+        err.textContent = `Failed to load todos: ${e.message}`;
+      }
+    }
+
+    async function onTodoAction(ev) {
+      const btn = ev.currentTarget;
+      const id = btn.dataset.id;
+      const action = btn.dataset.action;
+      try {
+        if (action === "delete") {
+          await api("DELETE", `/todos/${id}`);
+        } else if (action === "toggle") {
+          await api("PUT", `/todos/${id}`, { status: "done" });
+        }
+        await loadTodos();
+      } catch (e) {
+        document.getElementById("error").textContent = e.message;
+      }
+    }
+
+    function escapeHtml(s) {
+      return String(s).replace(/[&<>"']/g, (c) => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+      }[c]));
+    }
+
+    function render() {
+      const authArea = document.getElementById("auth-area");
+      const app = document.getElementById("app");
+      if (getIdToken()) {
+        authArea.innerHTML = `<button id="logout">Sign out</button>`;
+        document.getElementById("logout").addEventListener("click", logout);
+        app.style.display = "block";
+        loadTodos();
+      } else {
+        authArea.innerHTML = `<a href="${loginUrl()}"><button>Sign in</button></a>`;
+        app.style.display = "none";
+      }
+    }
+
+    document.getElementById("todo-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const title = document.getElementById("title").value;
+      const description = document.getElementById("description").value;
+      try {
+        await api("POST", "/todos", { title, description });
+        document.getElementById("title").value = "";
+        document.getElementById("description").value = "";
+        await loadTodos();
+      } catch (err) {
+        document.getElementById("error").textContent = err.message;
+      }
+    });
+
+    parseFragment();
+    render();
+  </script>
+</body>
+</html>
