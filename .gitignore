@@ -1,0 +1,26 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# SAM
+.aws-sam/
+samconfig.toml
+backend/.aws-sam/
+
+# Frontend secrets
+frontend/config.js
+
+# IDE
+.vscode/
+.idea/
+*.swp
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Local env
+.env
+*.local
