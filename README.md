@@ -4,7 +4,8 @@
 A serverless REST API for managing personal to-do items. Users sign up and sign in with Amazon Cognito. The frontend is hosted on S3 + CloudFront. API Gateway validates Cognito JWT tokens and routes requests to Lambda functions that read/write DynamoDB.
 
 ## 2. Architecture
-![Architecture](architecture/architecture.png)
+<img width="4723" height="1369" alt="diagram" src="https://github.com/user-attachments/assets/a3f7d3a7-4bfa-4b7c-bcd4-0164e5384b2c" />
+
 
 ### Request flow
 1. User opens the S3-hosted frontend through CloudFront.
